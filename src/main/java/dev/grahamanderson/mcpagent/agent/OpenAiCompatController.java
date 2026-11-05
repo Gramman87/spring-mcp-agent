@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,17 +24,16 @@ import java.util.concurrent.Executors;
 @RestController
 public class OpenAiCompatController {
 
-    private final AgentService agent;
+    private final AgentRunner runner;
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
-    public OpenAiCompatController(AgentService agent) {
-        this.agent = agent;
+    public OpenAiCompatController(AgentRunner runner) {
+        this.runner = runner;
     }
 
     @PostMapping("/v1/chat/completions")
     public Object completions(@RequestBody Map<String, Object> body) {
         String userMessage = lastUserMessage(body);
-        String answer = runAgent(userMessage);
         boolean stream = Boolean.TRUE.equals(body.get("stream"));
         String id = "chatcmpl-" + Long.toHexString(System.nanoTime());
 
@@ -44,7 +44,7 @@ public class OpenAiCompatController {
                     "model", body.getOrDefault("model", "spring-mcp-agent"),
                     "choices", List.of(Map.of(
                             "index", 0,
-                            "message", Map.of("role", "assistant", "content", answer),
+                            "message", Map.of("role", "assistant", "content", collectAnswer(userMessage)),
                             "finish_reason", "stop"))));
         }
 
@@ -53,13 +53,13 @@ public class OpenAiCompatController {
         // fails with "No converter for SseEmitter". Returning it bare lets the
         // emitter handler engage and set Content-Type: text/event-stream itself.
         SseEmitter emitter = new SseEmitter(60_000L);
-        executor.execute(() -> streamChunks(emitter, id, answer));
+        executor.execute(() -> streamChunks(emitter, id, userMessage));
         return emitter;
     }
 
-    private void streamChunks(SseEmitter emitter, String id, String answer) {
+    private void streamChunks(SseEmitter emitter, String id, String message) {
         try {
-            TokenStream.emit(answer, token -> emitter.send(chunk(id, Map.of("content", token), null)));
+            runner.run(message, tokensOnly(token -> emitter.send(chunk(id, Map.of("content", token), null))));
             emitter.send(chunk(id, Map.of(), "stop"));
             emitter.send(SseEmitter.event().data("[DONE]"));
             emitter.complete();
@@ -69,6 +69,37 @@ public class OpenAiCompatController {
             }
             emitter.completeWithError(e);
         }
+    }
+
+    private String collectAnswer(String message) {
+        StringBuilder answer = new StringBuilder();
+        try {
+            runner.run(message, tokensOnly(answer::append));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while answering", e);
+        }
+        return answer.toString();
+    }
+
+    // OpenAI's format has no place for tool events here, so clients only see the answer text.
+    private static AgentEvents tokensOnly(TokenStream.TokenSink sink) {
+        return new AgentEvents() {
+            @Override
+            public void toolCall(String tool, Map<String, Object> args) {
+            }
+
+            @Override
+            public void toolResult(String tool, ToolResult result) {
+            }
+
+            @Override
+            public void token(String text) throws IOException {
+                sink.send(text);
+            }
+        };
     }
 
     private static SseEmitter.SseEventBuilder chunk(String id, Map<String, Object> delta, String finishReason) {
@@ -82,12 +113,6 @@ public class OpenAiCompatController {
                 "id", id,
                 "object", "chat.completion.chunk",
                 "choices", List.of(choice)));
-    }
-
-    private String runAgent(String message) {
-        AgentService.Plan plan = agent.plan(message);
-        ToolResult result = plan.usesTool() ? agent.invoke(plan) : null;
-        return agent.compose(message, plan, result);
     }
 
     private static String lastUserMessage(Map<String, Object> body) {

@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -24,11 +25,11 @@ public class AgentController {
 
     private static final long STREAM_TIMEOUT_MS = 60_000;
 
-    private final AgentService agent;
+    private final AgentRunner runner;
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
-    public AgentController(AgentService agent) {
-        this.agent = agent;
+    public AgentController(AgentRunner runner) {
+        this.runner = runner;
     }
 
     @GetMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -42,28 +43,35 @@ public class AgentController {
         try {
             emitter.send(SseEmitter.event().name("status").data(Map.of("state", "planning")));
 
-            AgentService.Plan plan = agent.plan(message);
-            ToolResult result = null;
+            AgentRunner.Outcome outcome = runner.run(message, new AgentEvents() {
+                @Override
+                public void toolCall(String tool, Map<String, Object> args) throws IOException {
+                    emitter.send(SseEmitter.event().name("tool_call").data(Map.of("tool", tool, "args", args)));
+                }
 
-            if (plan.usesTool()) {
-                emitter.send(SseEmitter.event().name("tool_call")
-                        .data(Map.of("tool", plan.toolName(), "args", plan.args())));
-                result = agent.invoke(plan);
-                // Build with a null-tolerant map: on success error() is null, on
-                // failure content() is null — Map.of() would throw NPE on either.
-                Map<String, Object> resultPayload = new HashMap<>();
-                resultPayload.put("tool", plan.toolName());
-                resultPayload.put("ok", result.ok());
-                resultPayload.put("content", result.content());
-                resultPayload.put("error", result.error());
-                emitter.send(SseEmitter.event().name("tool_result").data(resultPayload));
-            }
+                @Override
+                public void toolResult(String tool, ToolResult result) throws IOException {
+                    // Build with a null-tolerant map: on success error() is null, on
+                    // failure content() is null — Map.of() would throw NPE on either.
+                    Map<String, Object> payload = new HashMap<>();
+                    payload.put("tool", tool);
+                    payload.put("ok", result.ok());
+                    payload.put("content", result.content());
+                    payload.put("error", result.error());
+                    emitter.send(SseEmitter.event().name("tool_result").data(payload));
+                }
 
-            String answer = agent.compose(message, plan, result);
-            TokenStream.emit(answer, token ->
-                    emitter.send(SseEmitter.event().name("token").data(token)));
+                @Override
+                public void token(String text) throws IOException {
+                    emitter.send(SseEmitter.event().name("token").data(text));
+                }
+            });
 
-            emitter.send(SseEmitter.event().name("done").data(Map.of("usedTool", plan.usesTool())));
+            Map<String, Object> done = new HashMap<>();
+            done.put("usedTool", outcome.usedTool());
+            done.put("engine", outcome.engine().name().toLowerCase());
+            done.put("notice", outcome.notice());
+            emitter.send(SseEmitter.event().name("done").data(done));
             emitter.complete();
         } catch (Exception e) {
             // Any failure (I/O, interruption, serialization) must complete the

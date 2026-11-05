@@ -5,3 +5,10 @@ spring:
 server:
   # Render (and most PaaS) inject the port to bind via $PORT; fall back to 8080 locally.
   port: ${PORT:8080}
+
+agent:
+  claude:
+    # Leave the key empty to run on the deterministic planner alone.
+    api-key: ${ANTHROPIC_API_KEY:}
+    model: ${CLAUDE_MODEL:claude-opus-5-5}
+    daily-limit: ${CLAUDE_DAILY_LIMIT:200}

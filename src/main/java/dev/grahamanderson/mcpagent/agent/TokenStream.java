@@ -3,9 +3,8 @@ package dev.grahamanderson.mcpagent.agent;
 import java.io.IOException;
 
 /**
- * Splits a composed answer into whitespace-preserving tokens and emits each with
- * a fixed pacing delay, simulating token-by-token model output. Shared by the
- * SSE agent stream and the OpenAI-compatible stream so both pace identically.
+ * Splits the rule-based planner's answer into whitespace-preserving tokens and emits each with a
+ * short delay, so demo mode streams the same way a model does.
  */
 final class TokenStream {
 

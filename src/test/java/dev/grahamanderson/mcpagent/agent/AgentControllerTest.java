@@ -37,6 +37,7 @@ class AgentControllerTest {
         assertTrue(body.contains("tool_call"), "missing tool_call event: " + body);
         assertTrue(body.contains("tool_result"), "missing tool_result event: " + body);
         assertTrue(body.contains("Northwind Traders"), "missing composed answer: " + body);
+        assertTrue(body.contains("\"engine\":\"demo\""), "missing engine label: " + body);
     }
 
     @Test

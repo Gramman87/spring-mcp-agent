@@ -9,12 +9,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The "brain" of the agent. Decides which tool (if any) a user message needs,
- * then composes a grounded natural-language answer from the tool result.
- *
- * <p>The planner here is deterministic so the demo runs with no API key. The
- * seam is intentional: swap {@link #plan} and {@link #compose} for a Claude /
- * OpenAI tool-use call and the rest of the streaming pipeline is unchanged.
+ * The rule-based fallback. Routes a message to a tool with regular expressions and answers from a
+ * fixed template, so the demo still works with no API key. {@link ClaudeAgent} is the real agent;
+ * {@link AgentRunner} decides which one handles a turn.
  */
 @Service
 public class AgentService {
