@@ -6,3 +6,11 @@ services:
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/mcp/tools
     autoDeploy: true
+    envVars:
+      # Set in the Render dashboard. Without a key the demo runs on the rule-based planner.
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: CLAUDE_MODEL
+        sync: false
+      - key: CLAUDE_DAILY_LIMIT
+        sync: false
