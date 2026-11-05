@@ -11,11 +11,17 @@ export interface ToolCall {
   args: Record<string, unknown>;
 }
 
+export interface TurnSummary {
+  usedTool: boolean;
+  engine: "claude" | "demo";
+  notice: string | null;
+}
+
 export interface AgentHandlers {
   onToolCall?: (call: ToolCall) => void;
   onToolResult?: (result: Record<string, unknown>) => void;
   onToken?: (token: string) => void;
-  onDone?: () => void;
+  onDone?: (summary: TurnSummary) => void;
   onError?: (err: unknown) => void;
 }
 
@@ -36,8 +42,8 @@ export function streamChat(message: string, handlers: AgentHandlers): () => void
   source.addEventListener("token", (e) =>
     handlers.onToken?.((e as MessageEvent).data),
   );
-  source.addEventListener("done", () => {
-    handlers.onDone?.();
+  source.addEventListener("done", (e) => {
+    handlers.onDone?.(JSON.parse((e as MessageEvent).data));
     source.close();
   });
   source.onerror = (err) => {
