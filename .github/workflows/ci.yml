@@ -31,3 +31,31 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run build
+
+  interop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: interop/package-lock.json
+      - run: mvn -B -DskipTests package
+      - name: Start the server
+        run: |
+          java -jar target/spring-mcp-agent-0.1.0.jar &
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:8080/api/mcp/tools > /dev/null && exit 0
+            sleep 2
+          done
+          echo "Server did not start" && exit 1
+      - run: npm ci
+        working-directory: interop
+      - run: node check.mjs http://localhost:8080/mcp
+        working-directory: interop

@@ -2,16 +2,27 @@
 
 **Live demo:** https://spring-mcp-agent.onrender.com (free-tier instance; the first load after idle cold-starts in about 50 seconds)
 
-A Spring Boot (Java 21) service that publishes tools over HTTP and runs a streaming
-Claude agent against them, with a React + TypeScript client that shows tool calls and
-tokens live over Server-Sent Events.
+A Spring Boot (Java 21) service that publishes tools as a real MCP server and runs a
+streaming Claude agent over the same tools, with a React + TypeScript client that shows tool
+calls and tokens live over Server-Sent Events.
 
 ![Spring MCP Agent: the React client streaming two tool calls (calculate, lookup_customer) and their grounded answers](docs/screenshot.png)
 
-**About "MCP":** the tool surface follows MCP's `tools/list` and `tools/call` model over
-plain REST. It doesn't speak MCP's JSON-RPC protocol, so a standard MCP client can't
-connect to it. For a spec-compliant server, see
-[mcp-server](https://github.com/Gramman87/mcp-server).
+## Connect an MCP client
+
+`/mcp` speaks MCP's JSON-RPC protocol over stateless Streamable HTTP, built on the official
+Java SDK. Any MCP client can connect. For example, with Claude Code:
+
+```bash
+claude mcp add --transport http spring-mcp-agent https://spring-mcp-agent.onrender.com/mcp
+```
+
+The server has no authentication, so it should only ever publish harmless tools like these,
+which return fictional demo data. Stateless means no sessions and no server-to-client stream, so
+`GET /mcp` returns 405 and a restart can't strand a client.
+
+The built-in agent doesn't go through `/mcp`. It calls `ToolRegistry` in process, because a
+network hop to itself would add latency and nothing else.
 
 ## How a turn runs
 
@@ -39,20 +50,22 @@ React UI ──EventSource(SSE)──▶ AgentController ─┐                �
                                                 ├─▶ AgentRunner ─┤
 OpenAI client ──/v1/chat/...──▶ OpenAiCompat ───┘                └─▶ AgentService (rules)
                                                                          │
-External HTTP client ──────────▶ McpController ───▶ ToolRegistry ◀───────┘
-                                                        │
+MCP client ──JSON-RPC──▶ /mcp (MCP Java SDK) ───┐                        │
+                                                ├─▶ ToolRegistry ◀───────┘
+REST client ──HTTP──▶ McpController ────────────┘        │
                                   calculate, lookup_customer, get_weather
 ```
 
-`ToolRegistry` is the single source of truth: the same beans are published over HTTP and
-offered to the agent. The tools return fictional demo data.
+`ToolRegistry` is the single source of truth: the same tool beans are published over MCP and
+REST, and offered to the agent.
 
 ## Endpoints
 
 | Method | Path | Purpose |
 | ------ | ---- | ------- |
-| `GET`  | `/api/mcp/tools` | List tools |
-| `POST` | `/api/mcp/tools/{name}/invoke` | Invoke a tool |
+| `POST` | `/mcp` | MCP server (JSON-RPC over Streamable HTTP) |
+| `GET`  | `/api/mcp/tools` | List tools as plain REST, also the health check |
+| `POST` | `/api/mcp/tools/{name}/invoke` | Invoke a tool as plain REST |
 | `GET`  | `/api/agent/chat?message=…` | Streaming agent turn (SSE: `status`, then any `tool_call` / `tool_result`, `token`, `done`) |
 | `POST` | `/v1/chat/completions` | OpenAI-compatible chat completions (streaming or single JSON); returns the answer text only |
 
@@ -63,6 +76,7 @@ offered to the agent. The tools return fictional demo data.
 | `ANTHROPIC_API_KEY` | none | Turns on Claude. Without it, the app runs on the rule-based planner. |
 | `CLAUDE_MODEL` | `claude-opus-5-5` | Model to use. `claude-haiku-5-5` costs much less for a public demo. |
 | `CLAUDE_DAILY_LIMIT` | `200` | Claude turns per UTC day. Counted in memory, so a restart resets it. |
+| `MCP_ALLOWED_ORIGINS` | localhost and the live site | Comma-separated browser origins allowed to call `/mcp`. Requests with no `Origin` header pass. |
 
 ## Run it
 
@@ -109,3 +123,11 @@ credits. `FakeAnthropic` is a local HTTP server that streams Messages API events
 SDK, which covers request building, stream parsing, the tool loop, and every fallback path in
 the table above. That shows the app handles the API as modeled in the fake. It doesn't replace
 a check against the live API.
+
+`McpEndpointTest` connects to `/mcp` over real HTTP with the official Java MCP client. Because
+the server uses the same SDK, `interop/check.mjs` also runs the official TypeScript client against
+the packaged jar, and CI runs it on every push:
+
+```bash
+cd interop && npm ci && node check.mjs http://localhost:8080/mcp
+```

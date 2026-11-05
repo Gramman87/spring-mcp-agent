@@ -16,3 +16,4 @@ src/main/resources/static/
 *.iml
 .vscode/
 .DS_Store
+interop/node_modules/
