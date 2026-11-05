@@ -41,4 +41,16 @@ public class ToolRegistry {
     public ToolResult invoke(String name, Map<String, Object> args) {
         return get(name).invoke(args == null ? Map.of() : args);
     }
+
+    /** Like {@link #invoke}, but reports a bad name or bad arguments as a failed result. */
+    public ToolResult invokeSafely(String name, Map<String, Object> args) {
+        if (!has(name)) {
+            return ToolResult.error("Unknown tool: " + name);
+        }
+        try {
+            return invoke(name, args);
+        } catch (RuntimeException e) {
+            return ToolResult.error("Invalid arguments: " + e.getMessage());
+        }
+    }
 }

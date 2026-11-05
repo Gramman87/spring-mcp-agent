@@ -12,3 +12,7 @@ agent:
     api-key: ${ANTHROPIC_API_KEY:}
     model: ${CLAUDE_MODEL:claude-opus-5-5}
     daily-limit: ${CLAUDE_DAILY_LIMIT:200}
+
+mcp:
+  # Browser origins allowed to call /mcp. Requests with no Origin header, like most MCP clients, pass.
+  allowed-origins: ${MCP_ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*,https://spring-mcp-agent.onrender.com}

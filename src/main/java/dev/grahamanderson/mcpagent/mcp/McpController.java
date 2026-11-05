@@ -10,10 +10,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * MCP producer surface. Publishes the tool catalog for discovery and lets a
- * client invoke a tool by name — the HTTP analogue of an MCP server's
- * {@code tools/list} and {@code tools/call}. The same {@link ToolRegistry}
- * backs the in-process agent, so producer and consumer share one source.
+ * A plain REST view of the tool catalog, for curl and health checks. It isn't MCP: MCP clients
+ * connect to the JSON-RPC endpoint at {@code /mcp}, configured in {@link McpServerConfig}.
  */
 @RestController
 @RequestMapping("/api/mcp")
@@ -25,13 +23,13 @@ public class McpController {
         this.registry = registry;
     }
 
-    /** tools/list — discover available tools and their input schemas. */
+    /** Lists the available tools and their input schemas. */
     @GetMapping("/tools")
     public List<Map<String, Object>> listTools() {
         return registry.all().stream().map(McpController::descriptor).toList();
     }
 
-    /** tools/call — invoke a tool by name with a JSON argument map. */
+    /** Invokes a tool by name with a JSON argument map. */
     @PostMapping("/tools/{name}/invoke")
     public ResponseEntity<ToolResult> invoke(@PathVariable String name,
                                              @RequestBody(required = false) Map<String, Object> args) {

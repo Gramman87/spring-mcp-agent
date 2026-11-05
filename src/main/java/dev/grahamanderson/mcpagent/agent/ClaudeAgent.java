@@ -130,25 +130,14 @@ public class ClaudeAgent {
             args = Map.of();
         }
         events.toolCall(use.name(), args);
-        ToolResult result = invokeSafely(use.name(), args);
+        // A wrong tool name or argument goes back to Claude as an error it can read and correct.
+        ToolResult result = registry.invokeSafely(use.name(), args);
         events.toolResult(use.name(), result);
         return ToolResultBlockParam.builder()
                 .toolUseId(use.id())
                 .content(result.ok() ? toJson(result.content()) : result.error())
                 .isError(!result.ok())
                 .build();
-    }
-
-    // A wrong tool name or argument goes back to Claude as an error it can read and correct.
-    private ToolResult invokeSafely(String name, Map<String, Object> args) {
-        if (!registry.has(name)) {
-            return ToolResult.error("Unknown tool: " + name);
-        }
-        try {
-            return registry.invoke(name, args);
-        } catch (RuntimeException e) {
-            return ToolResult.error("Invalid arguments: " + e.getMessage());
-        }
     }
 
     private String toJson(Object value) {
