@@ -1,6 +1,8 @@
 # spring-mcp-agent
 
-**Live demo:** https://spring-mcp-agent.onrender.com (free-tier instance; the first load after idle cold-starts in about 50 seconds)
+[![CI](https://github.com/Gramman87/spring-mcp-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/Gramman87/spring-mcp-agent/actions/workflows/ci.yml)
+
+**Live demo:** https://spring-mcp-agent.onrender.com (free-tier instance; the first load after idle cold-starts in about a minute)
 
 A Spring Boot (Java 21) service that publishes tools as a real MCP server and runs a
 streaming Claude agent over the same tools, with a React + TypeScript client that shows tool
@@ -64,7 +66,8 @@ REST, and offered to the agent.
 | Method | Path | Purpose |
 | ------ | ---- | ------- |
 | `POST` | `/mcp` | MCP server (JSON-RPC over Streamable HTTP) |
-| `GET`  | `/api/mcp/tools` | List tools as plain REST, also the health check |
+| `GET`  | `/api/mcp/tools` | List tools as plain REST |
+| `GET`  | `/actuator/health` | Health check for uptime monitors and keep-warm pings; returns `{"status":"UP"}` |
 | `POST` | `/api/mcp/tools/{name}/invoke` | Invoke a tool as plain REST |
 | `GET`  | `/api/agent/chat?message=…` | Streaming agent turn (SSE: `status`, then any `tool_call` / `tool_result`, `token`, `done`) |
 | `POST` | `/v1/chat/completions` | OpenAI-compatible chat completions (streaming or single JSON); returns the answer text only |

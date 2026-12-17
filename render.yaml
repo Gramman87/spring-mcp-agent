@@ -4,7 +4,7 @@ services:
     runtime: docker
     plan: free
     dockerfilePath: ./Dockerfile
-    healthCheckPath: /api/mcp/tools
+    healthCheckPath: /actuator/health
     autoDeploy: true
     envVars:
       # Set in the Render dashboard. Without a key the demo runs on the rule-based planner.

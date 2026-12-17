@@ -6,6 +6,18 @@ server:
   # Render (and most PaaS) inject the port to bind via $PORT; fall back to 8080 locally.
   port: ${PORT:8080}
 
+management:
+  # Only /actuator/health is exposed, for uptime checks and keep-warm pings. It returns the
+  # overall status with no component details.
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+
 agent:
   claude:
     # Leave the key empty to run on the deterministic planner alone.
